@@ -445,6 +445,17 @@ $CntProtected  = Get-Element 'CntProtected'
 $SumSafe       = Get-Element 'SumSafe'
 $SumReview     = Get-Element 'SumReview'
 $SumProtected  = Get-Element 'SumProtected'
+$BtnRescan     = Get-Element 'BtnRescan'
+
+$script:ScanProc  = $null
+$script:ScanTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:ScanTimer.Interval = [TimeSpan]::FromSeconds(3)
+
+function Test-ScanRunning {
+    $p = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine -match 'Scan\.ps1' }
+    return [bool]$p
+}
 
 function Fmt([double]$b) {
     if ($b -ge 1GB) { return ("{0:n2} GB" -f ($b / 1GB)) }
@@ -640,15 +651,40 @@ $Grid1.Add_MouseDoubleClick({
 
 (Get-Element 'BtnReload').Add_Click({ Load-Data })
 
-(Get-Element 'BtnRescan').Add_Click({
-    $msg = "Quét lại toàn bộ ổ C: (chỉ đọc).`n`nQuá trình mất khoảng 2-4 phút và mở một cửa sổ riêng.`nKhi cửa sổ đóng, bấm 'Tải lại dữ liệu'."
-    if ([System.Windows.MessageBox]::Show($msg, "Quét lại", 'OKCancel', 'Question') -eq 'OK') {
-        if (Test-Path -LiteralPath $scanScript) {
-            Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$scanScript`""
-        } else {
-            [System.Windows.MessageBox]::Show("Không tìm thấy Scan.ps1 cạnh Tool-Filter.ps1.`nHãy giải nén đầy đủ thư mục ứng dụng.", "Thiếu tệp", 'OK', 'Error') | Out-Null
-        }
+$BtnRescan.Add_Click({
+    # Quét CHỈ khi người dùng bấm nút này. Không có quét tự động khi mở app.
+    if (Test-ScanRunning) {
+        [System.Windows.MessageBox]::Show("Đang có một lần quét chạy rồi.`nChờ cửa sổ quét đóng xong đã.", "Đang quét", 'OK', 'Information') | Out-Null
+        return
     }
+    $msg = "Quét lại toàn bộ ổ C: (chỉ đọc).`n`nQuá trình mất khoảng 2-4 phút và mở một cửa sổ riêng.`nXong tool tự tải lại dữ liệu."
+    if ([System.Windows.MessageBox]::Show($msg, "Quét lại", 'OKCancel', 'Question') -eq 'OK') {
+        if (-not (Test-Path -LiteralPath $scanScript)) {
+            [System.Windows.MessageBox]::Show("Không tìm thấy Scan.ps1 cạnh Tool-Filter.ps1.`nHãy giải nén đầy đủ thư mục ứng dụng.", "Thiếu tệp", 'OK', 'Error') | Out-Null
+            return
+        }
+        $BtnRescan.IsEnabled = $false
+        $BtnRescan.Content   = 'Đang quét...'
+        $TxtStatus.Text      = 'Đang quét ổ C: (2-4 phút)...'
+        $script:ScanProc = Start-Process powershell.exe -PassThru -ArgumentList `
+            '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$scanScript`""
+        $script:ScanTimer.Start()
+    }
+})
+
+$script:ScanTimer.Add_Tick({
+    if ($script:ScanProc -and -not $script:ScanProc.HasExited) { return }
+    $script:ScanTimer.Stop()
+    $code = if ($script:ScanProc) { $script:ScanProc.ExitCode } else { -1 }
+    $BtnRescan.IsEnabled = $true
+    $BtnRescan.Content   = 'Quét lại ổ C:'
+    if ($code -eq 0) {
+        Load-Data
+        $TxtStatus.Text = 'Quét xong — đã tải dữ liệu mới.'
+    } else {
+        $TxtStatus.Text = "Quét lỗi (mã $code). Dữ liệu cũ vẫn giữ nguyên."
+    }
+    $script:ScanProc = $null
 })
 
 (Get-Element 'BtnHelp').Add_Click({
@@ -662,6 +698,7 @@ TOOL FILTER - Ổ C:
 4. Mục KHÓA (Không xóa) KHÔNG thể chọn.
 5. Bấm "Xuất danh sách (CSV)" để lưu.
 6. Bạn TỰ XÓA bằng tay trong Explorer.
+7. Tool KHÔNG tự quét: chỉ quét khi bạn bấm "Quét lại ổ C:".
 
 Tool KHÔNG có chức năng xóa.
 Dữ liệu quét: $jsonPath

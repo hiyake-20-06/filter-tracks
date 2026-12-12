@@ -49,6 +49,7 @@ Khi ổ C: đầy, các công cụ “dọn dẹp một nút” thường xóa q
 ## Tính năng
 
 - ⚡ **Quét nhanh ~2 phút** cho ~700.000 file (dùng `robocopy /L`, không copy gì).
+- 🔘 **Chỉ quét khi bạn bấm nút** — không tự quét khi mở app, không quét nền.
 - 🗂️ **Ba nhóm rõ ràng** với giải thích cho từng mục.
 - 🔎 **Tìm kiếm & lọc** theo tên, đường dẫn, nhóm; sắp xếp theo dung lượng.
 - 📋 **Danh sách của tôi** — gom các mục muốn dọn, tính tổng dung lượng.
